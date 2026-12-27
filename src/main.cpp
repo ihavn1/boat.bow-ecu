@@ -3,9 +3,10 @@
 #include <SPIFFS.h>
 #include <Preferences.h>
 #include <esp_wifi.h>
-#include <esp_sleep.h>
+#include "ecu_nvs_verify.h"
 #include "ecu_shutdown_coordinator.h"
 #include "ecu_shutdown_interfaces.h"
+#include "esp32_shutdown_adapters.h"
 #include "esp32_shutdown_monitor.h"
 #include "sensesp_app_builder.h"
 #include "sensesp/signalk/signalk_output.h"
@@ -126,30 +127,23 @@ bool savePulseCount(long pulse_count) {
     if (!preferences.begin(CHAIN_NAMESPACE, false)) {
         return false;
     }
-    size_t written = preferences.putLong(CHAIN_KEY, pulse_count);
-    long stored = preferences.getLong(CHAIN_KEY, 0);
+    const bool saved = ecu_common::writeAndVerifyNvsValue(
+        pulse_count, sizeof(pulse_count),
+        [&preferences](long value) {
+            return preferences.putLong(CHAIN_KEY, value);
+        },
+        [&preferences](long& value) {
+            value = preferences.getLong(CHAIN_KEY, 0);
+            return true;
+        });
     preferences.end();
-    return written == sizeof(long) && stored == pulse_count;
+    return saved;
 }
-
-class BowClock : public ecu_common::IClock {
-public:
-    uint64_t nowMs() const override {
-        return static_cast<uint64_t>(esp_timer_get_time()) / 1000ULL;
-    }
-};
 
 class BowPersistence : public ecu_common::IShutdownPersistence {
 public:
     bool save() override {
         return savePulseCount(app.getStateManager().getPulseCount());
-    }
-};
-
-class BowSleepController : public ecu_common::ISleepController {
-public:
-    void enterDeepSleep() override {
-        esp_deep_sleep_start();
     }
 };
 }
@@ -181,9 +175,10 @@ void setup() {
     app.initialize();
 
     app.getStateManager().setPulseCount(loadPulseCount());
-    static ecu_common::IClock* clock = new BowClock();
+    static ecu_common::IClock* clock = new ecu_common::Esp32Clock();
     static ecu_common::IShutdownPersistence* persistence = new BowPersistence();
-    static ecu_common::ISleepController* sleeper = new BowSleepController();
+    static ecu_common::ISleepController* sleeper =
+        new ecu_common::Esp32DeepSleepController();
     static ecu_common::ShutdownCoordinator* coordinator =
         new ecu_common::ShutdownCoordinator(*clock, *persistence, *sleeper, 0);
     static ecu_common::Esp32ShutdownMonitor* monitor =
