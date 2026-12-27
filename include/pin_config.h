@@ -30,6 +30,9 @@ struct PinConfig {
     // Bow propeller relays (active-LOW: write LOW to activate, HIGH to deactivate)
     static constexpr uint8_t BOW_PORT = 4;      ///< Bow propeller port (left) thruster relay
     static constexpr uint8_t BOW_STARBOARD = 5; ///< Bow propeller starboard (right) thruster relay
+
+    // Shared power-fail shutdown input
+    static constexpr uint8_t SHUTDOWN = 34;     ///< Active-low shutdown warning
     
     // Legacy aliases for backward compatibility
     static constexpr uint8_t REMOTE_OUT1 = BOW_PORT;       ///< Alias for BOW_PORT

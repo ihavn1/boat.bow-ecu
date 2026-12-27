@@ -43,9 +43,14 @@ An ESP32-based dual-system controller for anchor chain management and bow thrust
 | Anchor Home | 33 | Input | LOW = anchor at home position |
 | Winch UP | 27 | Output | Activate to retrieve chain (active LOW) |
 | Winch DOWN | 14 | Output | Activate to deploy chain (active LOW) |
+| Power-fail shutdown | 34 | Input | Active-low falling edge; external voltage divider; no internal pull-up |
 | **Bow Thruster System** | | | |
 | Bow Port | 4 | Output | Turn bow port/left (active LOW) |
 | Bow Starboard | 5 | Output | Turn bow starboard/right (active LOW) |
+
+GPIO 34 is the shared, active-low power-fail shutdown input on all ECU projects.
+It uses `INPUT` with no internal pull-up, an external voltage divider, and a
+falling-edge interrupt.
 | **Remote Control Inputs** | | | |
 | Remote UP | 12 | Input | Winch UP button (active HIGH) |
 | Remote DOWN | 13 | Input | Winch DOWN button (active HIGH) |
@@ -182,6 +187,7 @@ The system persists the following configuration across reboots:
 | Data | Storage | Persistence |
 |------|---------|-------------|
 | **Meters Per Pulse** (calibration) | SensESP ConfigItem (SPIFFS) | ✅ Persists across reboots |
+| Pulse Count | NVS | ✅ Persisted before controlled shutdown |
 | WiFi Settings (SSID, password) | SensESP SPIFFS | ✅ Persists across reboots |
 | AP Mode Settings | SensESP SPIFFS | ✅ Persists across reboots |
 
@@ -189,13 +195,12 @@ The following operational data is **volatile** and resets on each boot:
 
 | Data | Reset Value | Rationale |
 |------|-------------|-----------|
-| Pulse Count | 0 | Must restart counting each session |
 | Rode Length | 0.0m | Calculated from pulse count |
 | Emergency Stop State | Inactive | Safety default on boot |
 | Auto Mode State | Disabled | Safety default |
 | Manual Control State | STOP | Safety default |
 
-**Note**: Chain deployment state is not persisted. After a reboot, the system assumes the anchor is at home (0m). Use the `navigation.anchor.resetRode` SignalK command to explicitly set the counter if needed.
+**Note**: The pulse counter is restored after a reboot. Rode length is then recalculated from it. Chain deployment state is not otherwise inferred until the motor and sensors update.
 
 ## Technology Stack
 

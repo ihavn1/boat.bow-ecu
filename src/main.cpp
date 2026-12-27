@@ -1,6 +1,12 @@
 #include <memory>
 #include <ArduinoJson.h>
 #include <SPIFFS.h>
+#include <Preferences.h>
+#include <esp_wifi.h>
+#include <esp_sleep.h>
+#include "ecu_shutdown_coordinator.h"
+#include "ecu_shutdown_interfaces.h"
+#include "esp32_shutdown_monitor.h"
 #include "sensesp_app_builder.h"
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/ui/config_item.h"
@@ -101,6 +107,52 @@ namespace {
 // Global Application Instance
 // ========================================
 BoatBowControlApp app;
+namespace {
+constexpr const char* CHAIN_NAMESPACE = "bow-chain";
+constexpr const char* CHAIN_KEY = "pulse-count";
+
+long loadPulseCount() {
+    Preferences preferences;
+    if (!preferences.begin(CHAIN_NAMESPACE, true)) {
+        return 0;
+    }
+    long pulse_count = preferences.getLong(CHAIN_KEY, 0);
+    preferences.end();
+    return pulse_count;
+}
+
+bool savePulseCount(long pulse_count) {
+    Preferences preferences;
+    if (!preferences.begin(CHAIN_NAMESPACE, false)) {
+        return false;
+    }
+    size_t written = preferences.putLong(CHAIN_KEY, pulse_count);
+    long stored = preferences.getLong(CHAIN_KEY, 0);
+    preferences.end();
+    return written == sizeof(long) && stored == pulse_count;
+}
+
+class BowClock : public ecu_common::IClock {
+public:
+    uint64_t nowMs() const override {
+        return static_cast<uint64_t>(esp_timer_get_time()) / 1000ULL;
+    }
+};
+
+class BowPersistence : public ecu_common::IShutdownPersistence {
+public:
+    bool save() override {
+        return savePulseCount(app.getStateManager().getPulseCount());
+    }
+};
+
+class BowSleepController : public ecu_common::ISleepController {
+public:
+    void enterDeepSleep() override {
+        esp_deep_sleep_start();
+    }
+};
+}
 
 void setup() {
     // Initialize logging (must be first)
@@ -127,6 +179,16 @@ void setup() {
 
     // Now initialize the application hardware and services (uses sensesp_app)
     app.initialize();
+
+    app.getStateManager().setPulseCount(loadPulseCount());
+    static ecu_common::IClock* clock = new BowClock();
+    static ecu_common::IShutdownPersistence* persistence = new BowPersistence();
+    static ecu_common::ISleepController* sleeper = new BowSleepController();
+    static ecu_common::ShutdownCoordinator* coordinator =
+        new ecu_common::ShutdownCoordinator(*clock, *persistence, *sleeper, 0);
+    static ecu_common::Esp32ShutdownMonitor* monitor =
+        new ecu_common::Esp32ShutdownMonitor(PinConfig::SHUTDOWN, *coordinator);
+    monitor->begin();
     
     // Load the configured value into the state manager
     app.getStateManager().setMetersPerPulse(g_config_meters_per_pulse);
