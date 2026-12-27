@@ -7,6 +7,7 @@ This document provides guidance for AI agents to effectively contribute to the `
 This project is an ESP32-based **boat control system** supporting dual subsystems:
 - **Anchor Windlass Control** - Chain deployment/retrieval with automatic positioning
 - **Bow Thruster Control** - Port/starboard directional control for maneuvering
+- **Bow Battery Monitoring** - INA226 capacity monitoring and configurable OneWire temperature
 - **Unified Emergency Stop** - Atomic safety control affecting both systems
 
 It's built on the **SensESP framework**, which uses a reactive, dataflow-oriented model.
@@ -21,7 +22,17 @@ It's built on the **SensESP framework**, which uses a reactive, dataflow-oriente
 - **AnchorWinchController** - Windlass motor control with home sensor safety (active-LOW relays)
 - **HomeSensor** - Anchor home position detection (GPIO 33)
 - **AutomaticModeController** - Automatic positioning to reach target rode length
-- **PulseCounterService** - Reads pulse counts (GPIO 25), converts to meters, coordinates controllers
+- **PulseCounterService** - Reads pulse counts (GPIO 32), converts to meters, coordinates controllers
+
+**Bow Battery Monitoring**
+- Uses the shared Battery, BatteryMonitor, storage interfaces, and SensESP
+  telemetry/PUT pipeline from `boat.ecu-common/include/battery`.
+- Bow-specific capacity, NVS prefix, and Signal K paths are defined in
+  `include/bow_battery_config.h`; do not copy battery monitoring logic into Bow.
+- INA226 is at I2C address `0x40` on GPIO 21/22; OneWire temperature is on
+  GPIO 25. Pulse counting remains on GPIO 32.
+- Battery state uses NVS namespace `battcfg` and the `bow_*` keys; the shutdown
+  persistence path must attempt both chain-count and battery saves.
 
 **Bow Thruster System** (New)
 - **BowPropellerController** - High-level thruster command interface (PORT/STARBOARD/STOP)
@@ -76,7 +87,7 @@ pio device monitor
 
 ### Testing
 ```bash
-# Run all 71 tests
+# Run all 73 tests
 pio test
 
 # Run tests for specific environment
@@ -251,7 +262,8 @@ TEST_ASSERT_EQUAL_INT32(LOW, mock_gpio_states[BOW_PORT]);
 | BowPropellerController | Thruster control interface | Delegates to ESP32BowPropellerMotor |
 | ESP32BowPropellerMotor | GPIO hardware control | GPIO 4 (PORT), 5 (STARBOARD) |
 | HomeSensor | Anchor home detection | GPIO 33 input |
-| PulseCounterService | Chain length calculation | GPIO 25 (pulses), 26 (direction) |
+| PulseCounterService | Chain length calculation | GPIO 32 (pulses), 26 (direction) |
+| Bow BatteryMonitor | Battery capacity and telemetry | INA226 I2C 0x40 (GPIO 21/22), OneWire GPIO 25 |
 | AutomaticModeController | Automatic positioning logic | Uses AnchorWinchController |
 | RemoteControl | Physical button processing | GPIO 12/13 (anchor), 15/16 (bow) |
 | EmergencyStopService | Unified safety control | - (controls other subsystems) |

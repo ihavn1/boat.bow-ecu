@@ -18,6 +18,13 @@ An ESP32-based dual-system controller for anchor chain management and bow thrust
 - **Status reporting** - Real-time direction and state via SignalK
 - **Deadman switch behavior** - Remote buttons auto-stop on release
 
+### Bow Battery Monitoring
+- **INA226 monitoring** - Measures Bow Battery voltage, current, and capacity
+- **Coulomb counting** - Tracks remaining capacity and state of charge
+- **Temperature monitoring** - Configurable OneWire sensor and calibration
+- **Signal K configuration** - Capacity and charge/discharge efficiency are configurable
+- **Persistent state** - Battery state is restored after restart and saved on shutdown
+
 ### Safety Features
 - **Home position detection** - Prevents anchor over-retrieval
 - **Automatic counter reset** - Resets to zero when anchor reaches home
@@ -32,15 +39,21 @@ An ESP32-based dual-system controller for anchor chain management and bow thrust
 - **Direction Sensor**: Detects chain in/out direction
 - **Home Position Sensor**: Detects when anchor is fully retrieved
 - **Relay/Contactor**: For windlass motor control (2 channels: UP/DOWN)
+- **Bow Battery monitor**: INA226 at I2C address `0x40`, 0.0075 Ω shunt,
+  0.250 mA current LSB, 256-sample averaging
+- **Battery temperature sensor**: Dallas OneWire / DS18B20 on GPIO 25
 
 ## GPIO Pin Configuration
 
 | Function | GPIO | Direction | Description |
 |----------|------|-----------|-------------|
 | **Anchor/Winch System** | | | |
-| Pulse Input | 25 | Input | Chain counter pulse sensor |
+| Pulse Input | 32 | Input | Chain counter pulse sensor |
 | Direction | 26 | Input | HIGH = chain out, LOW = chain in |
 | Anchor Home | 33 | Input | LOW = anchor at home position |
+| Battery OneWire | 25 | Input | Bow Battery DS18B20 temperature bus |
+| I2C SDA | 21 | I/O | INA226 data |
+| I2C SCL | 22 | Output | INA226 clock |
 | Winch UP | 27 | Output | Activate to retrieve chain (active LOW) |
 | Winch DOWN | 14 | Output | Activate to deploy chain (active LOW) |
 | Power-fail shutdown | 34 | Input | Active-low falling edge; external voltage divider; no internal pull-up |
@@ -96,6 +109,30 @@ falling-edge interrupt.
 | Path | Type | Values | Description |
 |------|------|--------|-------------|
 | `propulsion.bowThruster.command` | string | `starboard`, `stop`, `port` | Bow thruster command |
+
+### Bow Battery - Outputs (Device → SignalK)
+| Path | Type | Units | Description |
+|------|------|-------|-------------|
+| `electrical.batteries.bow.voltage` | float | V | Battery voltage |
+| `electrical.batteries.bow.current` | float | A | Battery current (positive out of battery) |
+| `electrical.batteries.bow.temperature` | float | K | Configurable OneWire battery temperature |
+| `electrical.batteries.bow.capacity.nominal` | float | J | Nameplate energy, default 100 Ah at 12 V |
+| `electrical.batteries.bow.capacity.actual` | float | J | Current usable energy capacity |
+| `electrical.batteries.bow.capacity.remaining` | float | J | Remaining energy |
+| `electrical.batteries.bow.capacity.stateOfCharge` | float | ratio | State of charge (0-1) |
+
+### Bow Battery - Configuration (SignalK PUT)
+| Path | Type | Units | Description |
+|------|------|-------|-------------|
+| `electrical.batteries.bow.capacity.nominal` | float | J | Set nameplate capacity |
+| `electrical.batteries.bow.capacity.actual` | float | J | Set current usable capacity |
+| `electrical.batteries.bow.capacity.remaining` | float | J | Set remaining capacity |
+| `electrical.batteries.bow.configuration.chargeEfficiency` | float | % | Set charge efficiency |
+| `electrical.batteries.bow.configuration.dischargeEfficiency` | float | % | Set discharge efficiency |
+
+The OneWire sensor address, linear temperature calibration, and temperature
+Signal K path are configurable in the SensESP UI. Battery capacity and
+efficiency are configurable through the Signal K PUT paths above.
 
 ### Emergency Stop - Both Systems
 | Path | Type | Description |
@@ -188,6 +225,7 @@ The system persists the following configuration across reboots:
 |------|---------|-------------|
 | **Meters Per Pulse** (calibration) | SensESP ConfigItem (SPIFFS) | ✅ Persists across reboots |
 | Pulse Count | NVS | ✅ Persisted before controlled shutdown |
+| Bow Battery capacity, remaining Ah and efficiencies | NVS (`battcfg`, `bow_*`) | ✅ Restored at startup; saved hourly, on shutdown, and after Signal K PUT |
 | WiFi Settings (SSID, password) | SensESP SPIFFS | ✅ Persists across reboots |
 | AP Mode Settings | SensESP SPIFFS | ✅ Persists across reboots |
 
@@ -231,7 +269,7 @@ pio test -e test
 
 ### Testing
 
-The project uses the **Unity** test framework with 71 comprehensive tests covering:
+The project uses the **Unity** test framework with 73 comprehensive tests covering:
 
 **Anchor Windlass Tests** (32 tests)
 - Pulse counting and ISR behavior
@@ -248,6 +286,10 @@ The project uses the **Unity** test framework with 71 comprehensive tests coveri
 - Emergency stop integration
 - Remote control integration (FUNC3/FUNC4 buttons)
 - System-level scenarios (multi-control, error recovery)
+
+**Bow Battery Tests** (2 tests)
+- Capacity defaults and Bow Signal K path mapping
+- GPIO assignments for OneWire, pulse input, and INA226 I2C
 
 Run tests with:
 ```bash

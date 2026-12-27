@@ -45,6 +45,22 @@ This guide covers both subsystems and their integration.
 
 These are application-specific Signal K extensions. `propulsion.bowThruster` follows the standard `propulsion.<instance>` structure, but its `command` and `direction` leaves are custom.
 
+### Bow Battery - Output Paths (Device → SignalK)
+| Path | Type | Units | Description |
+|------|------|-------|-------------|
+| `electrical.batteries.bow.voltage` | float | V | Battery voltage |
+| `electrical.batteries.bow.current` | float | A | Battery current (positive out of battery) |
+| `electrical.batteries.bow.temperature` | float | K | OneWire battery temperature |
+| `electrical.batteries.bow.capacity.nominal` | float | J | Nameplate energy (100 Ah at 12 V by default) |
+| `electrical.batteries.bow.capacity.actual` | float | J | Current usable energy capacity |
+| `electrical.batteries.bow.capacity.remaining` | float | J | Remaining energy |
+| `electrical.batteries.bow.capacity.stateOfCharge` | float | ratio | State of charge (0-1) |
+
+Capacity and charge/discharge efficiency can be configured with Signal K PUT
+requests on the corresponding `electrical.batteries.bow.capacity.*` and
+`electrical.batteries.bow.configuration.*` paths. The OneWire sensor address,
+linear calibration, and temperature Signal K path are configurable in SensESP.
+
 ## Usage Examples
 
 ### Monitor Current Chain Length
@@ -392,11 +408,17 @@ return msg;
 ### Hardware Setup
 
 **Anchor Windlass System**
-- **Pulse Input (Input):** GPIO 25 - Connect chain counter pulse sensor
+- **Pulse Input (Input):** GPIO 32 - Connect chain counter pulse sensor
 - **Direction Input (Input):** GPIO 26 - HIGH = chain out, LOW = chain in
 - **Anchor Home Sensor (Input):** GPIO 33 - Detects when anchor is fully retrieved (active LOW)
 - **Winch UP Output (Output):** GPIO 27 - Activates windlass to retrieve chain (active LOW)
 - **Winch DOWN Output (Output):** GPIO 14 - Activates windlass to deploy chain (active LOW)
+
+**Bow Battery Monitoring**
+- **INA226 I2C address:** `0x40`
+- **I2C SDA/SCL:** GPIO 21 / GPIO 22
+- **INA226 shunt/current settings:** 0.0075 Ω / 0.250 mA, 256-sample averaging
+- **DS18B20 OneWire bus:** GPIO 25
 
 **Bow Thruster System**
 - **Bow Port Output (Output):** GPIO 4 - Activates thruster to port (active LOW)
@@ -440,7 +462,7 @@ pio run --target upload --upload-port bow-ecu.local
 
 | Problem | Check | Solution |
 |---------|-------|----------|
-| Counter not incrementing | Pulse sensor (GPIO 25) | Verify sensor connection and signal |
+| Counter not incrementing | Pulse sensor (GPIO 32) | Verify sensor connection and signal |
 | Wrong count direction | Direction sensor (GPIO 26) | HIGH = out, LOW = in; swap if reversed |
 | Windlass won't start (auto) | Automatic mode status | Send `windlass.automaticModeCommand: true` to enable |
 | | Target armed | Send `targetRodeLengthCommand` with valid target |

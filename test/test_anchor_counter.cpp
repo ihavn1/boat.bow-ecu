@@ -1,5 +1,6 @@
 #include <unity.h>
 #include <Arduino.h>
+#include "bow_battery_config.h"
 #include "pin_config.h"
 
 // Forward declarations for bow propeller tests
@@ -776,6 +777,35 @@ void test_winch_outputs_mutually_exclusive(void) {
     TEST_ASSERT_TRUE(down_active);
 }
 
+void test_bow_battery_defaults_and_signal_k_paths(void) {
+    const sensesp::BatteryConfig config = makeBowBatteryConfig();
+
+    TEST_ASSERT_EQUAL_STRING("Bow Battery", config.name());
+    TEST_ASSERT_EQUAL_STRING("bow", config.chip_name());
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, config.marked_capacity_ah());
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, config.initial_ah());
+    TEST_ASSERT_EQUAL_FLOAT(12.0f, config.nominal_voltage());
+    TEST_ASSERT_EQUAL_STRING("electrical.batteries.bow.voltage",
+                             config.voltage_path());
+    TEST_ASSERT_EQUAL_STRING("electrical.batteries.bow.current",
+                             config.current_path());
+    TEST_ASSERT_EQUAL_STRING("electrical.batteries.bow.capacity.nominal",
+                             config.nominal_capacity_path());
+    TEST_ASSERT_EQUAL_STRING("electrical.batteries.bow.capacity.actual",
+                             config.actual_capacity_path());
+    TEST_ASSERT_EQUAL_STRING("electrical.batteries.bow.capacity.remaining",
+                             config.remaining_capacity_path());
+    TEST_ASSERT_EQUAL_STRING(
+        "electrical.batteries.bow.capacity.stateOfCharge", config.soc_path());
+}
+
+void test_bow_battery_gpio_assignments_do_not_conflict(void) {
+    TEST_ASSERT_EQUAL_UINT8(25, PinConfig::BATTERY_ONEWIRE);
+    TEST_ASSERT_EQUAL_UINT8(32, PinConfig::PULSE_INPUT);
+    TEST_ASSERT_EQUAL_UINT8(21, PinConfig::I2C_SDA);
+    TEST_ASSERT_EQUAL_UINT8(22, PinConfig::I2C_SCL);
+}
+
 // =============================================================================
 // Main Test Runner
 // =============================================================================
@@ -891,6 +921,10 @@ void setup() {
     
     // Reset function test
     RUN_TEST(test_reset_clears_all_state);
+
+    // Bow Battery configuration and pin assignment
+    RUN_TEST(test_bow_battery_defaults_and_signal_k_paths);
+    RUN_TEST(test_bow_battery_gpio_assignments_do_not_conflict);
     
     UNITY_END();
 }

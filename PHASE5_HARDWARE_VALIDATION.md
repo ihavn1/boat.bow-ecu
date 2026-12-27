@@ -1,4 +1,4 @@
-# Phase 5: Hardware Integration Validation - Anchor Windlass & Bow Thruster
+# Phase 5: Hardware Integration Validation - Bow ECU
 
 **Status**: 🚀 **ACTIVE**  
 **Objective**: Validate all features on actual ESP32 hardware with comprehensive manual testing for both anchor windlass and bow thruster systems
@@ -83,16 +83,20 @@
    - CH8: GPIO 16 (Bow STARBOARD button)
    
    PULSE COUNTER (Channels 9-10):
-   - CH9: GPIO 25 (PULSE_INPUT - chain counter)
+   - CH9: GPIO 32 (PULSE_INPUT - chain counter)
    - CH10: GPIO 26 (DIRECTION - deploy/retrieve sense)
-   
-   FUTURE/SPARE (Channels 11-15):
-   - CH11: GPIO 32 (spare - future sensor)
-   - CH12-15: Available for expansion
+
+   BATTERY MONITORING (Channels 11-13):
+   - CH11: GPIO 25 (OneWire - DS18B20 temperature)
+   - CH12: GPIO 21 (I2C SDA - INA226)
+   - CH13: GPIO 22 (I2C SCL - INA226)
+
+   FUTURE/SPARE:
+   - CH14-15: Available for expansion
    - GND: Connect to ESP32 GND (shared reference)
    ```
 
-   **Total channels used**: 11 out of 16 (69% utilization)
+   **Total channels used**: 14 out of 16 (88% utilization)
    **Benefit**: Captures entire system state in single capture window
 
 3. **Sampling Configuration**:
@@ -102,10 +106,10 @@
 
 4. **Capture Strategies with 16-Channel Analyzer**:
 
-   **Strategy A: Complete System Snapshot** (All 11 channels)
+   **Strategy A: Complete System Snapshot** (All 14 connected channels)
    - Captures everything simultaneously
    - Ideal for: Identifying timing issues between anchor/bow/buttons
-   - Start capture → Send command → Analyze interactions across all 11 channels
+   - Start capture → Send command → Analyze interactions across all 14 channels
    - Example: See if remote button press causes relay to activate precisely when expected
    
    **Strategy B: Focus Capture** (Sub-groups of channels)
@@ -115,7 +119,7 @@
    - **Remote input testing**: CH5-8 (button presses vs. relay response)
    
    **Strategy C: Temporal Correlation**
-   - Use spare channels (CH11-15) for:
+   - Use spare channels (CH14-15) for:
      - Serial TX monitoring (if available, optional)
      - Power rail observation (measure current via inline resistor)
      - Synchronization pulse from external source
@@ -134,7 +138,7 @@
 
 **Hardware Option 1: Function Generator**:
 ```
-Function Gen OUT → 1kΩ resistor → ESP32 GPIO 25 (PULSE_INPUT)
+Function Gen OUT → 1kΩ resistor → ESP32 GPIO 32 (PULSE_INPUT)
                                  → ESP32 GND
 DIR control pin (GPIO 26):
   - Connect to GPIO 26 directly
@@ -143,8 +147,8 @@ DIR control pin (GPIO 26):
 
 **Hardware Option 2: Manual Test (Breadboard)**:
 ```
-ESP32 3.3V → Push button → GPIO 25 (through 1kΩ resistor)
-GPIO 25 → 10kΩ pulldown to GND
+ESP32 3.3V → Push button → GPIO 32 (through 1kΩ resistor)
+GPIO 32 → 10kΩ pulldown to GND
 GPIO 26 → Manual jumper (HIGH = deploy, LOW = retrieve)
 
 Press button repeatedly to simulate pulses
@@ -228,7 +232,7 @@ ESP32 3.3V → 10kΩ resistor → Button → GPIO
 
 **Objective**: Use all 16 channels to capture entire system behavior in a single test sequence
 
-**Setup** (all 11 channels connected as described in section 1.1):
+**Setup** (all 14 connected channels wired as described in section 1.1):
 ```
 Channels 0-10: CONNECTED (as per allocation)
 Channels 11-15: SPARE/AVAILABLE
@@ -254,7 +258,7 @@ Sampling: 1 MHz, 30-second capture
 ---
 
 ### Phase B: Pulse Counting with Remote Button (Channels 5-10)
-1. **Setup**: Function generator or Arduino pulse generator on GPIO 25 @ 2 Hz
+1. **Setup**: Function generator or Arduino pulse generator on GPIO 32 @ 2 Hz
 2. **Direction**: GPIO 26 set HIGH (deploy mode)
 3. **Remote button**: Connect pushbutton to GPIO 12 (Anchor UP)
 4. **Start capture**
@@ -314,7 +318,7 @@ T=2.0-2.3s: Rapid toggles on CH7/CH8
 
 ---
 
-### Phase D: Cross-System Interference (All 11 channels)
+### Phase D: Cross-System Interference (All 14 connected channels)
 **Objective**: Verify anchor and bow systems don't interfere
 
 1. **Start capture**
@@ -401,7 +405,7 @@ Expected: Safe state, all outputs inactive
 ```
 Setup:
   - DIRECTION pin (GPIO 26) = HIGH (chain out)
-  - PULSE_INPUT pin (GPIO 35) = toggle at 2 Hz for 10 seconds (20 pulses)
+  - PULSE_INPUT pin (GPIO 32) = toggle at 2 Hz for 10 seconds (20 pulses)
   - Meters per pulse configured as: 0.01m (from config)
 
 Expected:
@@ -418,7 +422,7 @@ Verify via logs:
 ```
 Setup:
   - DIRECTION pin (GPIO 26) = LOW (chain in)
-  - PULSE_INPUT pin (GPIO 35) = toggle at 2 Hz for 10 seconds (20 pulses)
+  - PULSE_INPUT pin (GPIO 32) = toggle at 2 Hz for 10 seconds (20 pulses)
 
 Expected:
   - Pulse count decreases by 20
@@ -1089,6 +1093,45 @@ Expected:
 
 ---
 
+### 2.9 Bow Battery Monitoring
+
+**Wiring checklist**
+- INA226 at I2C address `0x40`, connected to GPIO 21 (SDA) and GPIO 22 (SCL).
+- Use the configured 0.0075 Ω shunt and 0.250 mA current LSB with 256-sample
+  averaging.
+- Connect the DS18B20 OneWire bus to GPIO 25 with the sensor's required
+  pull-up; keep the chain pulse sensor on GPIO 32.
+- Confirm the battery, sensor, and ECU share the intended ground reference
+  before applying power.
+
+**Measurement and Signal K test**
+1. Start the ECU and verify the INA226 initializes without I2C errors.
+2. Confirm voltage and current are published at
+   `electrical.batteries.bow.voltage` and
+   `electrical.batteries.bow.current`.
+3. Confirm capacity paths are published in joules and
+   `electrical.batteries.bow.capacity.stateOfCharge` is a ratio from 0 to 1.
+4. Confirm the OneWire sensor appears in SensESP configuration and
+   `electrical.batteries.bow.temperature` is published in kelvin.
+5. Adjust the sensor address, linear calibration, and Signal K output path in
+   SensESP; verify each setting survives reboot.
+6. Send PUT updates for nominal, actual, and remaining capacity plus charge
+   and discharge efficiency. Verify the updated values affect SOC/integration
+   and are restored after restart.
+7. Trigger the active-low shutdown input with the controlled test setup.
+   Confirm the chain pulse count and Bow Battery state are both saved before
+   deep sleep; verify a failed save prevents sleep and is retried.
+
+**Pass criteria**
+- INA226 and OneWire readings are plausible and stable.
+- The GPIO 32 pulse counter remains functional while GPIO 25 is used for
+  temperature.
+- Signal K units, capacity updates, and persistence match the tables in
+  `README.md`.
+- Shutdown saves both chain and battery state before deep sleep.
+
+---
+
 ## 3. Load Testing
 
 ### 3.1 Sustained Motor Operation (Both Systems)
@@ -1324,6 +1367,13 @@ Phase 5 is complete when:
   - Accurate within ±0.02m over 1+ meter range
   - Both directions (chain out/in) work
   - Home sensor prevents unsafe states
+  - Chain pulse input uses GPIO 32; GPIO 25 remains the battery OneWire bus
+
+✅ Bow Battery Monitoring
+  - INA226 readings publish at the Bow Battery Signal K paths
+  - DS18B20 temperature and calibration are configurable and persist
+  - Capacity and efficiency PUT changes persist and restore
+  - Chain count and battery state both save before deep sleep
 
 ✅ Manual Motor Control
   - UP/DOWN/STOP commands work via SignalK

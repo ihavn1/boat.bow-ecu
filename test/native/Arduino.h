@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string>
 
 // Arduino constants
 #ifndef HIGH
@@ -27,6 +28,16 @@
 #ifndef INPUT_PULLUP
 #define INPUT_PULLUP 0x2
 #endif
+
+class String {
+public:
+    String() = default;
+    String(const char* value) : value_(value == nullptr ? "" : value) {}
+    const char* c_str() const { return value_.c_str(); }
+
+private:
+    std::string value_;
+};
 
 // Mock Arduino functions - these are implemented in the test file itself
 int digitalRead(uint8_t pin);

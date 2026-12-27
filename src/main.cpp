@@ -2,18 +2,27 @@
 #include <ArduinoJson.h>
 #include <SPIFFS.h>
 #include <Preferences.h>
+#include <Wire.h>
+#include <INA226.h>
 #include <esp_wifi.h>
 #include "ecu_nvs_verify.h"
+#include "ecu_combined_shutdown_persistence.h"
+#include "ecu_onewire_temperature.h"
 #include "ecu_shutdown_coordinator.h"
 #include "ecu_shutdown_interfaces.h"
 #include "esp32_shutdown_adapters.h"
 #include "esp32_shutdown_monitor.h"
+#include "battery/battery_helper.h"
+#include "battery/sensors/ina226_sensor.h"
+#include "battery/storage/nvs_storage_provider.h"
 #include "sensesp_app_builder.h"
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/ui/config_item.h"
 #include "sensesp/ui/ui_controls.h"
+#include "sensesp_onewire/onewire_temperature.h"
 
 #include "services/BoatBowControlApp.h"
+#include "bow_battery_config.h"
 #include "secrets.h"
 
 #ifndef AP_PASSWORD
@@ -111,6 +120,7 @@ BoatBowControlApp app;
 namespace {
 constexpr const char* CHAIN_NAMESPACE = "bow-chain";
 constexpr const char* CHAIN_KEY = "pulse-count";
+sensesp::BatteryMonitor* bow_battery_monitor = nullptr;
 
 long loadPulseCount() {
     Preferences preferences;
@@ -140,11 +150,31 @@ bool savePulseCount(long pulse_count) {
     return saved;
 }
 
-class BowPersistence : public ecu_common::IShutdownPersistence {
+class BowChainPersistence : public ecu_common::IShutdownPersistence {
 public:
     bool save() override {
         return savePulseCount(app.getStateManager().getPulseCount());
     }
+};
+
+class BowBatteryPersistence : public ecu_common::IShutdownPersistence {
+public:
+    bool save() override {
+        return bow_battery_monitor != nullptr &&
+               bow_battery_monitor->save_state();
+    }
+};
+
+class BowPersistence : public ecu_common::IShutdownPersistence {
+public:
+    bool save() override {
+        ecu_common::CombinedShutdownPersistence combined(chain_, battery_);
+        return combined.save();
+    }
+
+private:
+    BowChainPersistence chain_;
+    BowBatteryPersistence battery_;
 };
 }
 
@@ -187,6 +217,25 @@ void setup() {
     
     // Load the configured value into the state manager
     app.getStateManager().setMetersPerPulse(g_config_meters_per_pulse);
+
+    // Set up the single Bow Battery on the shared INA226 and OneWire paths.
+    Wire.begin(PinConfig::I2C_SDA, PinConfig::I2C_SCL);
+    static INA226 bow_battery_ina(0x40);
+    static sensesp::INA226Sensor bow_battery_sensor(
+        bow_battery_ina, 0.0075f, 0.250f, INA226_256_SAMPLES);
+    static sensesp::NVSStorageProvider bow_battery_storage;
+    static const sensesp::BatteryConfig bow_battery_config =
+        makeBowBatteryConfig();
+    bow_battery_monitor = setupBatterySensor(
+        bow_battery_sensor, 1000, bow_battery_config, bow_battery_storage);
+
+    static auto* bow_temperature_sensors =
+        new sensesp::onewire::DallasTemperatureSensors(
+            PinConfig::BATTERY_ONEWIRE);
+    ecu_common::addOneWireTemperature(
+        bow_temperature_sensors, 2000, "bowBatteryTemperature",
+        "electrical.batteries.bow.temperature", "Bow Battery Temperature",
+        310, 320, 330);
 
     // SensESP 3.5 starts during builder setup; start application integration
     app.startSignalK();

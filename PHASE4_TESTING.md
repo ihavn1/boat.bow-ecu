@@ -1,9 +1,10 @@
 # Phase 4: Service-Layer Unit Testing + Phase 6: Bow Propeller Testing
 
 **Status**: ✅ **COMPLETE**  
-**Unified Test Suite Results**: 71/71 tests passing
+**Unified Test Suite Results**: 73/73 tests passing
   - 32 anchor windlass tests (original Phase 2/3 tests)
   - 39 bow propeller tests (new comprehensive suite)
+  - 2 Bow Battery configuration and pin-map tests
 **Architecture Validation**: Dual-subsystem initialization and safety verified
 
 ---
@@ -25,7 +26,7 @@ This document covers the complete test suite supporting both anchor windlass and
 ### Main Test Harness
 `test/test_anchor_counter.cpp` - Central test runner and anchor windlass tests (32 tests)
 - Defines setUp/tearDown for mock GPIO state management
-- Registers and runs all 71 tests from both suites
+- Registers and runs all 73 tests from the anchor, thruster, and battery suites
 - Tests anchor pulse counting, home sensor, manual control, automatic mode
 
 ### Anchor Windlass Tests (32 tests)
@@ -230,7 +231,8 @@ platformio test -e test
 | Bow Emergency Stop | 4 | ✅ Complete |
 | Bow Remote Control | 3 | ✅ Complete |
 | System Integration | 6 | ✅ Complete |
-| **Total** | **71** | **✅ All pass** |
+| Bow Battery configuration and pins | 2 | ✅ Complete |
+| **Total** | **73** | **✅ All pass** |
 
 ---
 
@@ -304,13 +306,16 @@ The test suite is ready for continuous integration:
 
 ## Summary
 
-The unified test suite now includes **71 comprehensive tests** covering both anchor windlass and bow propeller subsystems:
+The unified test suite now includes **73 comprehensive tests** covering the anchor windlass, bow propeller, and Bow Battery configuration:
 
 **Anchor Windlass** (32 tests):
 - Pulse counting, home sensor protection, manual control, automatic positioning
 
 **Bow Propeller** (39 tests):
 - Motor control, mutual exclusion, SignalK integration, emergency stop integration, remote control, system scenarios
+
+**Bow Battery** (2 tests):
+- 100 Ah / 12 V defaults, Bow Signal K paths, and GPIO25/32/21/22 assignments
 
 **All tests focus on**:
 - **Correctness**: Logic behaves as designed for both subsystems

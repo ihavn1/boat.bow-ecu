@@ -13,9 +13,14 @@
 // GPIO Pin Configuration
 struct PinConfig {
     // Sensor inputs
-    static constexpr uint8_t PULSE_INPUT = 25;  ///< Pulse input from chain counter sensor
+    static constexpr uint8_t PULSE_INPUT = 32;  ///< Pulse input from chain counter sensor
     static constexpr uint8_t DIRECTION = 26;    ///< Direction sensing (HIGH = chain out, LOW = chain in)
     static constexpr uint8_t ANCHOR_HOME = 33;  ///< Anchor home position sensor (LOW = at home)
+
+    // Battery monitoring
+    static constexpr uint8_t BATTERY_ONEWIRE = 25;  ///< Dallas temperature bus
+    static constexpr uint8_t I2C_SDA = 21;          ///< INA226 I2C data
+    static constexpr uint8_t I2C_SCL = 22;          ///< INA226 I2C clock
     
     // Winch outputs (active-LOW: write LOW to activate, HIGH to deactivate)
     static constexpr uint8_t WINCH_UP = 27;     ///< Winch control - UP (retrieve chain)
